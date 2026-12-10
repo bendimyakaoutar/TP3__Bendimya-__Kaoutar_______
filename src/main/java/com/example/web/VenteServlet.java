@@ -1,9 +1,11 @@
 
 package com.example.web;
 
-import ma.eniad.app.dao.VenteDao;
-import ma.eniad.app.dao.StockInsuffisantException;
+import ma.eniad.app.service.VenteService;
+import ma.eniad.app.service.RegleMetierException;
+import ma.eniad.app.service.StockInsuffisantException;
 
+import jakarta.ejb.EJB;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -15,57 +17,47 @@ import java.io.IOException;
 @WebServlet("/ventes")
 public class VenteServlet extends HttpServlet {
 
-    private VenteDao venteDao;
-
-    @Override
-    public void init() {
-        venteDao = (VenteDao) getServletContext()
-                .getAttribute("venteDao");
-    }
+    @EJB
+    private VenteService venteService;
 
     @Override
     protected void doPost(HttpServletRequest request,
                           HttpServletResponse response)
-            throws ServletException, IOException {
+            throws ServletException, IOException, NumberFormatException {
 
         try {
-
             long produitId = Long.parseLong(
-                request.getParameter("produitId")
-            );
+                request.getParameter("produitId"));
 
             int quantite = Integer.parseInt(
-                request.getParameter("quantite")
-            );
+                request.getParameter("quantite"));
 
             if (produitId <= 0 || quantite <= 0) {
                 throw new IllegalArgumentException();
             }
 
-            venteDao.vendre(produitId, quantite);
+            venteService.vendre(produitId, quantite);
 
             request.getSession().setAttribute(
-                "flash",
-                "Vente effectuée avec succès !"
-            );
+                "flash", "Vente effectuée avec succès !");
 
         } catch (StockInsuffisantException e) {
 
             request.getSession().setAttribute(
-                "flash",
-                e.getMessage()
-            );
+                "flash", e.getMessage());
+
+        } catch (RegleMetierException e) {
+
+            request.getSession().setAttribute(
+                "flash", e.getMessage());
 
         } catch (IllegalArgumentException e) {
 
             request.getSession().setAttribute(
-                "flash",
-                "Quantité ou identifiant invalide."
-            );
+                "flash", "Quantité ou identifiant invalide.");
         }
 
         response.sendRedirect(
-            request.getContextPath() + "/produits"
-        );
+            request.getContextPath() + "/produits");
     }
 }

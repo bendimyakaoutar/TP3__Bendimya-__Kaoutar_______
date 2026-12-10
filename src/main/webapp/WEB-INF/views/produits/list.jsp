@@ -63,6 +63,7 @@
         <th>Stock</th>
         <th>Actions</th>
 		<th>Vendre</th>
+		<th>Panier</th>
     </tr>
 
     <c:forEach var="p" items="${produits}">
@@ -132,6 +133,27 @@
 			        <button type="submit"
 			                ${p.stock == 0 ? 'disabled' : ''}>
 			            Vendre
+			        </button>
+
+			    </form>
+			</td>
+			<td>
+			    <form method="post" action="${ctx}/panier">
+
+			        <input type="hidden" name="action" value="ajouter">
+
+			        <input type="hidden" name="produitId" value="${p.id}">
+
+			        <input type="number"
+			               name="quantite"
+			               min="1"
+			               max="${p.stock}"
+			               value="1"
+			               required
+			               ${p.stock == 0 ? 'disabled' : ''}>
+
+			        <button type="submit" ${p.stock == 0 ? 'disabled' : ''}>
+			            Au panier
 			        </button>
 
 			    </form>

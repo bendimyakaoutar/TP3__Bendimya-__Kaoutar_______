@@ -1,8 +1,8 @@
 
 package com.example.web;
 
-import ma.eniad.app.dao.ProduitDao;
-import ma.eniad.app.dao.ContrainteException;
+import ma.eniad.app.service.CatalogueService;
+import ma.eniad.app.service.RegleMetierException;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -10,6 +10,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import com.example.model.Produit;
+
+import jakarta.ejb.EJB;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -19,18 +21,8 @@ import jakarta.servlet.http.HttpServletResponse;
 @WebServlet("/produits")
 public class ProduitServlet extends HttpServlet {
 
-    private ProduitDao dao;
-
-    @Override
-    public void init() throws ServletException {
-
-        dao = (ProduitDao) getServletContext()
-                .getAttribute("produitDao");
-
-        if (dao == null) {
-            throw new ServletException("ProduitDao non initialise");
-        }
-    }
+    @EJB
+    private CatalogueService catalogueService;
 
     @Override
     protected void doGet(HttpServletRequest req,
@@ -45,7 +37,7 @@ public class ProduitServlet extends HttpServlet {
             String tri = req.getParameter("tri");
 
             req.setAttribute("produits",
-                    dao.rechercher(motCle, tri));
+                    catalogueService.lister(motCle, tri));
 
             req.setAttribute("motCle", motCle);
             req.setAttribute("tri", tri);
@@ -75,7 +67,7 @@ public class ProduitServlet extends HttpServlet {
             try {
                 long id = Long.parseLong(req.getParameter("id"));
 
-                Produit p = dao.trouverParId(id).orElse(null);
+                Produit p = catalogueService.trouver(id).orElse(null);
 
                 if (p == null) {
                     resp.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -111,7 +103,7 @@ public class ProduitServlet extends HttpServlet {
             try {
                 long id = Long.parseLong(req.getParameter("id"));
 
-                Produit p = dao.trouverParId(id).orElse(null);
+                Produit p = catalogueService.trouver(id).orElse(null);
 
                 if (p == null) {
                     resp.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -119,18 +111,18 @@ public class ProduitServlet extends HttpServlet {
                 }
 
                 try {
-                    dao.supprimer(id);
+                    catalogueService.supprimer(id);
 
                     req.getSession().setAttribute(
                             "flash",
                             "Produit \"" + p.getNom() + "\" supprimé."
                     );
 
-                } catch (ContrainteException e) {
+                } catch (RegleMetierException e) {
 
                     req.getSession().setAttribute(
                             "flash",
-                            "Impossible de supprimer ce produit : il est associé à une vente."
+                            e.getMessage()
                     );
                 }
 
@@ -160,7 +152,7 @@ public class ProduitServlet extends HttpServlet {
             try {
                 id = Long.parseLong(idStr);
 
-                if (!dao.trouverParId(id).isPresent()) {
+                if (!catalogueService.trouver(id).isPresent()) {
                     resp.sendError(HttpServletResponse.SC_NOT_FOUND);
                     return;
                 }
@@ -229,7 +221,6 @@ public class ProduitServlet extends HttpServlet {
                 prix,
                 stock
         );
-
         if (!erreurs.isEmpty()) {
 
             req.setAttribute("erreurs", erreurs);
@@ -242,10 +233,19 @@ public class ProduitServlet extends HttpServlet {
             return;
         }
 
-        if (id == null) {
-            dao.creer(produit);
-        } else {
-            dao.modifier(produit);
+        try {
+            catalogueService.enregistrer(produit);
+
+        } catch (RegleMetierException e) {
+
+            req.setAttribute("erreur", e.getMessage());
+            req.setAttribute("produit", produit);
+
+            req.getRequestDispatcher(
+                    "/WEB-INF/views/produits/form.jsp"
+            ).forward(req, resp);
+
+            return;
         }
 
         String message;

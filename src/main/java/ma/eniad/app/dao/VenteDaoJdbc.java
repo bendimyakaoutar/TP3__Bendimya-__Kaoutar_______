@@ -1,107 +1,61 @@
-
 package ma.eniad.app.dao;
-
-import ma.eniad.app.dao.FabriqueConnexion;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
+import jakarta.annotation.Resource;
+import jakarta.enterprise.context.ApplicationScoped;
+import javax.sql.DataSource;
+
+@ApplicationScoped
 public class VenteDaoJdbc implements VenteDao {
 
+    @Resource(name = "jdbc/boutique")
+    private DataSource dataSource;
+
     @Override
-    public void vendre(long produitId, int quantite) {
+    public void enregistrer(long produitId, int quantite) {
 
-        String updateStock = "UPDATE produit SET stock = stock - ? WHERE id = ? AND stock >= ?";
+        String sql = "INSERT INTO vente(produit_id, quantite, prix_unitaire) "
+                   + "SELECT id, ?, prix FROM produit WHERE id = ?";
 
-        String selectPrix = "SELECT prix FROM produit WHERE id = ?";
+        try (Connection cn = dataSource.getConnection();
+             PreparedStatement ps = cn.prepareStatement(sql)) {
 
-        String insertVente = "INSERT INTO vente(produit_id, quantite, prix_unitaire)VALUES (?, ?, ?)";
+            ps.setInt(1, quantite);
+            ps.setLong(2, produitId);
 
-        try (Connection cn = FabriqueConnexion.getConnection()) {
-
-            cn.setAutoCommit(false);
-
-            try {
-                try (PreparedStatement ps =
-                         cn.prepareStatement(updateStock)) {
-
-                    ps.setInt(1, quantite);
-                    ps.setLong(2, produitId);
-                    ps.setInt(3, quantite);
-
-                    int lignes = ps.executeUpdate();
-
-                    if (lignes == 0) {
-                        throw new StockInsuffisantException(
-                            "Stock insuffisant ou produit inexistant."
-                        );
-                    }
-                }
-
-                java.math.BigDecimal prix;
-
-                try (PreparedStatement ps =
-                         cn.prepareStatement(selectPrix)) {
-
-                    ps.setLong(1, produitId);
-
-                    try (ResultSet rs = ps.executeQuery()) {
-
-                        if (!rs.next()) {
-                        	throw new DonneesException("Produit introuvable.");
-                        }
-
-                        prix = rs.getBigDecimal("prix");
-                    }
-                }
-
-                try (PreparedStatement ps =
-                         cn.prepareStatement(insertVente)) {
-
-                    ps.setLong(1, produitId);
-                    ps.setInt(2, quantite);
-                    ps.setBigDecimal(3, prix);
-
-                    ps.executeUpdate();
-                }
-
-                cn.commit();
-
-            } catch (StockInsuffisantException e) {
-
-                rollback(cn);
-                throw e;
-
-            } catch (SQLException e) {
-
-                rollback(cn);
-
-                throw new DonneesException(
-                    "Erreur lors de l'enregistrement de la vente", e
-                );
-
-            } catch (RuntimeException e) {
-
-                rollback(cn);
-                throw e;
+            if (ps.executeUpdate() == 0) {
+                throw new DonneesException("Produit introuvable.");
             }
 
         } catch (SQLException e) {
-
             throw new DonneesException(
-                "Erreur de connexion ou de transaction", e
+                "Erreur lors de l'enregistrement de la vente", e
             );
         }
     }
 
-    private void rollback(Connection cn) {
-        try {
-            cn.rollback();
+    @Override
+    public long compterPourProduit(long produitId) {
+
+        String sql = "SELECT COUNT(*) FROM vente WHERE produit_id = ?";
+
+        try (Connection cn = dataSource.getConnection();
+             PreparedStatement ps = cn.prepareStatement(sql)) {
+
+            ps.setLong(1, produitId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+
         } catch (SQLException e) {
             throw new DonneesException(
-                "Erreur lors de l'annulation de la transaction", e
+                "Erreur lors du comptage des ventes", e
             );
         }
     }
